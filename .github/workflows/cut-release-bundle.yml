@@ -15,7 +15,7 @@ on:
         required: true
       main_commit:
         type: string
-        description: "The main commit to build, as a full commit id"
+        description: "The commit to build, as a full commit id: main, or a commit of cut"
         required: true
       ordinal:
         type: string
@@ -25,6 +25,10 @@ on:
         type: string
         description: "A committed fixture directory this Build must reproduce, or the word none"
         required: true
+      additional_exts:
+        type: string
+        description: "Extensions added to the Profile's list (RUBY_WASM_ADDITIONAL_EXTS), comma-separated, or empty"
+        default: ""
       publish:
         type: boolean
         description: "Publish. Otherwise this is a Rehearsal"
@@ -55,6 +59,8 @@ jobs:
         env:
           ORDINAL: ${{ inputs.ordinal }}
           PUBLISH: ${{ inputs.publish }}
+          BUILD_NAME: ${{ inputs.build_name }}
+          ADDITIONAL_EXTS: ${{ inputs.additional_exts }}
         run: |
           if ! [[ "$ORDINAL" =~ ^[1-9][0-9]*$ ]]; then
             echo "ordinal $ORDINAL is not a positive integer" >&2
@@ -62,6 +68,16 @@ jobs:
           fi
           if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != refs/heads/release ]; then
             echo "publish is refused on $GITHUB_REF: it needs refs/heads/release" >&2
+            exit 1
+          fi
+          # head builds ruby/ruby's master branch, which moves every day, and a
+          # tag name is permanent: a head bundle is a Rehearsal's artifact only.
+          if [ "$PUBLISH" = true ] && [[ "$BUILD_NAME" == head-* ]]; then
+            echo "publish is refused for $BUILD_NAME: head is never published" >&2
+            exit 1
+          fi
+          if ! [[ "$ADDITIONAL_EXTS" =~ ^([a-z0-9_/]+(,[a-z0-9_/]+)*)?$ ]]; then
+            echo "additional_exts '$ADDITIONAL_EXTS' is not a comma-separated list of extension names" >&2
             exit 1
           fi
 
@@ -75,6 +91,7 @@ jobs:
       main_commit: ${{ inputs.main_commit }}
       ordinal: ${{ inputs.ordinal }}
       reference: ${{ inputs.reference }}
+      additional_exts: ${{ inputs.additional_exts }}
 
   acceptance:
     needs: [guard]
@@ -86,6 +103,7 @@ jobs:
       main_commit: ${{ inputs.main_commit }}
       ordinal: ${{ inputs.ordinal }}
       reference: none
+      additional_exts: ""
 
   preflight:
     needs: [cut, acceptance]

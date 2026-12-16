@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#
+# Says what one Build built, as Markdown for the run's summary: the commit,
+# the Ruby, the Toolchain and the inputs the environment gave it.
+#
+#   bin/summarize-build <checkout> <build-name> <commit>
+#
+# Reports only; it won't cancel a run.
+
+require_relative "../lib/ruby_wasm/release_bundle/build_summary"
+
+checkout, build_name, commit = ARGV
+if [checkout, build_name, commit].any?(&:nil?)
+  warn "usage: #{File.basename($PROGRAM_NAME)} <checkout> <build-name> <commit>"
+  exit 2
+end
+puts RubyWasm::ReleaseBundle::BuildSummary.gather(checkout, build_name, commit, ENV).to_markdown

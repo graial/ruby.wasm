@@ -1,0 +1,20 @@
+module RubyWasm
+  module ReleaseBundle
+    class BuildSummary
+      NAME: Regexp
+      ENV_KEYS: Array[String]
+
+      attr_reader rows: Array[[String, String]]
+
+      def initialize: (Array[[String, String]] rows) -> void
+      def self.gather: (String checkout, String build_name, String commit, _EnvLike env) -> BuildSummary
+      def self.rbconfig_rows: (String? text) -> Array[[String, String]]
+      def self.source_revision: (String dir) -> String
+      def to_markdown: () -> String
+
+      interface _EnvLike
+        def []: (String) -> String?
+      end
+    end
+  end
+end

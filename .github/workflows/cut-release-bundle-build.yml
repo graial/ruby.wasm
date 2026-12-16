@@ -20,6 +20,9 @@ on:
       reference:
         type: string
         required: true
+      additional_exts:
+        type: string
+        required: true
     outputs:
       tag:
         value: ${{ jobs.build.outputs.tag }}
@@ -42,6 +45,9 @@ jobs:
       RELEASE: /home/me/release
       OUT: /home/me/out
       BUILD_NAME: ${{ inputs.build_name }}
+      RUBY_WASM_OPENSSL_VERSION: "3.5.10"
+      RUBY_WASM_OPENSSL_SHA256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+      RUBY_WASM_ADDITIONAL_EXTS: ${{ inputs.additional_exts }}
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       asset: ${{ steps.pack.outputs.asset }}
@@ -75,7 +81,7 @@ jobs:
             -e "RUBYWASM_UID=$(id -u)" -e "RUBYWASM_GID=$(id -g)" \
             --name builder \
             release-bundle-builder /bin/sh
-          echo 'docker exec -u me builder "$@"' > build-exec
+          echo 'docker exec -u me -e RUBY_WASM_OPENSSL_VERSION -e RUBY_WASM_OPENSSL_SHA256 -e RUBY_WASM_ADDITIONAL_EXTS builder "$@"' > build-exec
           chmod +x build-exec
           timeout 30 bash -c 'until ./build-exec true; do sleep 1; done'
       - name: Build and capture
@@ -86,6 +92,12 @@ jobs:
           ./build-exec "$RELEASE/bin/ci-build-and-capture" \
             "$RESERVED" "$RELEASE" "$RESERVED" "$BUILD_NAME" "$MAIN_COMMIT" workflow "$REFERENCE" \
             "$OUT/cap" "$OUT/manifest-input.yml"
+      - name: Say what was built
+        if: ${{ always() }}
+        env:
+          MAIN_COMMIT: ${{ inputs.main_commit }}
+        run: |
+          ruby release/bin/summarize-build build-checkout "$BUILD_NAME" "$MAIN_COMMIT" >> "$GITHUB_STEP_SUMMARY"
       - name: Name the tag from GitHub's date
         id: tag
         env:

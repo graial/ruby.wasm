@@ -14,7 +14,7 @@ RSpec.describe "the release pipeline" do
     assemble-bundle capture-recipes check-config-agreement check-manifest.rb extract-paths
     preflight-release postflight-release check-build-guards compose-manifest-input
     compare-reference pack-bundle github-date check-workflow-state publish-release
-    ci-build-and-capture
+    ci-build-and-capture summarize-build
   ].map { |n| "bin/#{n}" }
   instruments = Dir.glob("lib/ruby_wasm/release_bundle/*.rb", base: root) +
     Dir.glob("sig/ruby_wasm/release_bundle/*.rbs", base: root) +
@@ -82,6 +82,26 @@ RSpec.describe "the release pipeline" do
     text = File.read(File.join(root, ".github/workflows/cut-release-bundle-build.yml"))
     expect(text).to include('build-checkout:$RESERVED')
     expect(text).not_to match(/actions\/cache/)
+  end
+
+  it "refuses to publish head, whose source moves every day" do
+    run = jobs["guard"]["steps"].map { |s| s["run"].to_s }.join
+    expect(run).to include('[ "$PUBLISH" = true ] && [[ "$BUILD_NAME" == head-* ]]')
+  end
+
+  it "runs the Acceptance run with no added extensions" do
+    expect(jobs["acceptance"]["with"]["additional_exts"]).to eq("")
+    expect(jobs["cut"]["with"]["additional_exts"]).to eq("${{ inputs.additional_exts }}")
+  end
+
+  it "passes the OpenSSL pin and the extensions into the builder" do
+    env = build["jobs"]["build"]["env"]
+    expect(env["RUBY_WASM_OPENSSL_VERSION"]).to match(/\A\d+\.\d+\.\d+\z/)
+    expect(env["RUBY_WASM_OPENSSL_SHA256"]).to match(/\A\h{64}\z/)
+    text = File.read(File.join(root, ".github/workflows/cut-release-bundle-build.yml"))
+    %w[RUBY_WASM_OPENSSL_VERSION RUBY_WASM_OPENSSL_SHA256 RUBY_WASM_ADDITIONAL_EXTS].each do |name|
+      expect(text).to include("-e #{name}")
+    end
   end
 
   it "requires upstream's release workflow to be disabled" do
