@@ -1,0 +1,101 @@
+# Watches Ruby's release index for the minor releases this fork cuts.
+#
+# A newer patch release of one of them: a branch off cut that builds it, a pull
+# request to cut, and a Rehearsal of each Profile from that branch's commit. A
+# final release of a newer minor release: an issue, since a new minor release
+# needs its own source, may need another wasi-sdk, and is captured as evidence
+# before anything is cut. It never cuts or publishes a bundle.
+name: Watch Ruby releases
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: watch-ruby-releases
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    env:
+      # The Ruby minor releases this fork cuts bundles of.
+      WATCHED: "3.3 4.0"
+      # The Rehearsals build this triple, which every Build here aliases.
+      REHEARSAL_TRIPLE: wasm32-unknown-wasip1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: release
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: cut
+          path: cut
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.1"
+          bundler-cache: false
+      - name: Read Ruby's release index
+        run: curl -fsSL --retry 3 -o index.txt https://cache.ruby-lang.org/pub/ruby/index.txt
+      - name: Compare it with cut's sources
+        run: |
+          ruby release/bin/check-ruby-releases check cut/lib/ruby_wasm/cli.rb index.txt $WATCHED > findings.json
+          cat findings.json
+      - name: Propose each newer patch release
+        run: |
+          git -C cut config user.name "github-actions[bot]"
+          git -C cut config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          jq -c '.patch[]' findings.json | while read -r f; do
+            minor=$(jq -r .minor <<<"$f"); from=$(jq -r .from <<<"$f"); to=$(jq -r .to <<<"$f")
+            url=$(jq -r .url <<<"$f"); sha=$(jq -r .sha256 <<<"$f")
+            branch="ruby-$to"
+            if git -C cut ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              echo "$branch exists already: nothing to do for $to"
+              continue
+            fi
+            git -C cut switch --quiet --create "$branch" origin/cut
+            ruby release/bin/check-ruby-releases bump cut/lib/ruby_wasm/cli.rb "$minor" "$to" "$url" "$sha"
+            git -C cut commit --quiet --all --message "Build Ruby $to
+
+          $from -> $to, with the SHA-256 Ruby's release index publishes for it."
+            git -C cut push --quiet origin "$branch"
+            commit=$(git -C cut rev-parse HEAD)
+            gh pr create --repo "$GITHUB_REPOSITORY" --base cut --head "$branch" \
+              --title "Ruby $to" \
+              --body "Ruby $to is in https://cache.ruby-lang.org/pub/ruby/index.txt; cut builds $from.
+
+          - Commit: \`$commit\`, with the tarball's SHA-256 \`$sha\`.
+          - Rehearsals of \`$minor-$REHEARSAL_TRIPLE-minimal\` and \`-full\` were started from it, with \`reference: none\`. They are in the Actions tab under *Cut a Release Bundle*.
+          - The change belongs to the topic branch for Ruby patch releases. Fold it in there and rebuild cut from its topic branches; this branch is the evidence that it builds."
+            for profile in minimal full; do
+              gh workflow run cut-release-bundle.yml --repo "$GITHUB_REPOSITORY" --ref release \
+                -f build_name="$minor-$REHEARSAL_TRIPLE-$profile" -f main_commit="$commit" \
+                -f ordinal=1 -f reference=none -f additional_exts=
+            done
+            git -C cut switch --quiet --detach origin/cut
+          done
+      - name: Open an issue for each newer minor release
+        run: |
+          jq -r '.minor[].version' findings.json | while read -r version; do
+            title="Ruby $version is released"
+            found=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title \"$title\"" --json title \
+              --jq "map(select(.title == \"$title\")) | length")
+            if [ "$found" != 0 ]; then
+              echo "an issue titled '$title' exists already"
+              continue
+            fi
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "Ruby $version is in https://cache.ruby-lang.org/pub/ruby/index.txt. A new minor release is not proposed as a pull request: it needs its own source in the alias table, may need another wasi-sdk, and is captured as evidence before anything is cut."
+          done

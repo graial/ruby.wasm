@@ -1,0 +1,38 @@
+module RubyWasm
+  module ReleaseBundle
+    module RubyReleases
+      class Release < Struct[untyped]
+        attr_accessor version: String
+        attr_accessor url: String
+        attr_accessor sha256: String
+        def minor: () -> String
+        def segments: () -> Array[Integer]
+      end
+      class Source < Struct[untyped]
+        attr_accessor minor: String
+        attr_accessor url: String
+        attr_accessor sha256: String?
+        def version: () -> String?
+      end
+      class PatchRelease < Struct[untyped]
+        attr_accessor minor: String
+        attr_accessor from: String?
+        attr_accessor to: String
+        attr_accessor url: String
+        attr_accessor sha256: String
+      end
+      class MinorRelease < Struct[untyped]
+        attr_accessor version: String
+      end
+
+      FINAL: Regexp
+      SOURCE: Regexp
+
+      def self.parse_index: (String text) -> Array[Release]
+      def self.parse_sources: (String cli_text) -> Array[Source]
+      def self.findings: (Array[Source] sources, Array[Release] releases, Array[String] watched) -> [Array[PatchRelease], Array[MinorRelease]]
+      def self.bump: (String cli_text, PatchRelease finding) -> String
+      def self.replace_once: (String text, String old, String new) -> String
+    end
+  end
+end

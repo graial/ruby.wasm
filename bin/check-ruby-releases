@@ -1,0 +1,36 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#
+# Compares a checkout's Ruby tarball sources with Ruby's release index.
+#
+#   bin/check-ruby-releases check <cli.rb> <index.txt> <minor>...
+#     Prints JSON: {"patch": [...], "minor": [...]}.
+#   bin/check-ruby-releases bump <cli.rb> <minor> <version> <url> <sha256>
+#     Rewrites <cli.rb> so <minor> builds <version>.
+#
+# Exit 2 on unusable arguments or a source it cannot find.
+
+require "json"
+require_relative "../lib/ruby_wasm/release_bundle/ruby_releases"
+
+RR = RubyWasm::ReleaseBundle::RubyReleases
+
+begin
+  case ARGV.shift
+  when "check"
+    cli, index, *watched = ARGV
+    raise ArgumentError, "no minor release to watch" if [cli, index].any?(&:nil?) || watched.empty?
+    patch, minors = RR.findings(RR.parse_sources(File.read(cli)), RR.parse_index(File.read(index)), watched)
+    puts JSON.pretty_generate("patch" => patch.map(&:to_h), "minor" => minors.map(&:to_h))
+  when "bump"
+    cli, minor, version, url, sha256 = ARGV
+    raise ArgumentError, "bump needs <cli.rb> <minor> <version> <url> <sha256>" if sha256.nil?
+    finding = RR::PatchRelease.new(minor, nil, version, url, sha256)
+    File.write(cli, RR.bump(File.read(cli), finding))
+  else
+    raise ArgumentError, "usage: check-ruby-releases check|bump ..."
+  end
+rescue ArgumentError, Errno::ENOENT => e
+  warn "STOP  #{e.message}"
+  exit 2
+end
