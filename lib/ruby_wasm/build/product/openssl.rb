@@ -1,19 +1,25 @@
+require "digest"
 require_relative "./product"
 
 module RubyWasm
   class OpenSSLProduct < AutoconfProduct
     attr_reader :target
 
+    # This can be overridden by setting RUBY_WASM_OPENSSL_VERSION at build-time. It can be checked against it SHA256 hash by setting RUBY_WASM_OPENSSL_SHA256
     OPENSSL_VERSION = "3.2.0"
 
     def initialize(build_dir, target, toolchain)
       @build_dir = build_dir
       @target = target
+      @version = env_value("RUBY_WASM_OPENSSL_VERSION") || OPENSSL_VERSION
+      @sha256 = env_value("RUBY_WASM_OPENSSL_SHA256")
       super(target, toolchain)
     end
 
+    attr_reader :version
+
     def product_build_dir
-      File.join(@build_dir, target.to_s, "openssl-#{OPENSSL_VERSION}")
+      File.join(@build_dir, target.to_s, "openssl-#{version}")
     end
 
     def destdir
@@ -25,7 +31,14 @@ module RubyWasm
     end
 
     def name
-      "openssl-#{OPENSSL_VERSION}-#{target}"
+      "openssl-#{version}-#{target}"
+    end
+
+    def self.verify_sha256(path, expected)
+      return if expected.nil?
+      actual = Digest::SHA256.file(path).hexdigest
+      return if actual == expected.downcase
+      raise "#{File.basename(path)}: sha256 is #{actual}, expected #{expected}"
     end
 
     def configure_args
@@ -67,12 +80,13 @@ module RubyWasm
       executor.rm_rf product_build_dir
       executor.mkdir_p product_build_dir
       tarball_path =
-        File.join(product_build_dir, "openssl-#{OPENSSL_VERSION}.tar.gz")
+        File.join(product_build_dir, "openssl-#{version}.tar.gz")
       executor.system "curl",
                       "-o",
                       tarball_path,
                       "-L",
-                      "https://www.openssl.org/source/openssl-#{OPENSSL_VERSION}.tar.gz"
+                      "https://github.com/openssl/openssl/releases/download/openssl-#{version}/openssl-#{version}.tar.gz"
+      self.class.verify_sha256(tarball_path, @sha256)
       executor.system "tar",
                       "xzf",
                       tarball_path,
@@ -88,6 +102,13 @@ module RubyWasm
                       "install_dev",
                       "DESTDIR=#{destdir}",
                       chdir: product_build_dir
+    end
+
+    private
+
+    def env_value(name)
+      value = ENV[name]
+      value.nil? || value.empty? ? nil : value
     end
   end
 end

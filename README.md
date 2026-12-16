@@ -161,6 +161,17 @@ $ RUBY_WASM_ADDITIONAL_EXTS=digest,digest/sha2 rbwasm build --build-profile mini
 
 A build's directory is named for its profile, not its extension list, so after changing `RUBY_WASM_ADDITIONAL_EXTS`, rebuild with `--clean`: `--reconfigure` keeps the previous list.
 
+### OpenSSL
+
+The `full` profile defaults to OpenSSL 3.2.0. Set `RUBY_WASM_OPENSSL_VERSION`
+to build another release, and check it against its SHA-256 with `RUBY_WASM_OPENSSL_SHA256`:
+
+```console
+$ RUBY_WASM_OPENSSL_VERSION=3.5.10 \
+  RUBY_WASM_OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 \
+  rbwasm build --build-profile full -o ruby.wasm
+```
+
 ## Notable Limitations
 
 The current WASI target build does not yet support `Thread` related APIs. Specifically, WASI does not yet have an API for creating and managing threads yet.
