@@ -14,7 +14,7 @@ RSpec.describe "the release pipeline" do
     assemble-bundle capture-recipes check-config-agreement check-manifest.rb extract-paths
     preflight-release postflight-release check-build-guards compose-manifest-input
     compare-reference pack-bundle github-date check-workflow-state publish-release
-    ci-build-and-capture summarize-build
+    ci-build-and-capture summarize-build write-reference
   ].map { |n| "bin/#{n}" }
   instruments = Dir.glob("lib/ruby_wasm/release_bundle/*.rb", base: root) +
     Dir.glob("sig/ruby_wasm/release_bundle/*.rbs", base: root) +

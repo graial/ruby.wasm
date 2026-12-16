@@ -1,0 +1,49 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#
+# Writes a Reference fixture from the Build just made, for a later Rehearsal
+# to be held to once it is committed under spec/fixtures/.
+#
+#   bin/write-reference <build-tree> <capture-dir> <out-dir>
+#
+# The fixture is the fixture sheet's digests (tree-before.sha256), the three
+# transcripts the link recipe is selected from, the source-date-epoch the
+# Build ran under if any, and the extensions it added to the Profile's list if
+# any. Exit 2 when it cannot write one; it writes nothing into an existing
+# directory.
+
+require "digest"
+require "fileutils"
+require_relative "../lib/ruby_wasm/release_bundle/reference"
+
+Reference = RubyWasm::ReleaseBundle::Reference
+TRANSCRIPTS = %w[copy.build-ext-n.out tree.main-n.out copy.main-n.out].freeze
+
+def stop(message)
+  warn "STOP  #{message}"
+  exit 2
+end
+
+tree, capture, out = ARGV
+stop "usage: #{File.basename($PROGRAM_NAME)} <build-tree> <capture-dir> <out-dir>" if [tree, capture, out].any?(&:nil?)
+stop "#{out} exists already" if File.exist?(out)
+
+lines = Dir.glob("**/*", File::FNM_DOTMATCH, base: tree).filter_map do |relative|
+  path = "./#{relative}"
+  full = File.join(tree, relative)
+  next unless File.lstat(full).file? && Reference.selected?(path)
+  "#{Digest::SHA256.file(full).hexdigest}  #{path}\n"
+end.sort_by { |l| l[66..] }
+stop "#{tree} holds no file the fixture sheet selects" if lines.empty?
+
+sources = TRANSCRIPTS.to_h { |n| [n, File.join(capture, "transcripts", n)] }
+sources.each_value { |p| stop "#{p} is not a file" unless File.file?(p) }
+
+FileUtils.mkdir_p(out)
+File.write(File.join(out, "tree-before.sha256"), lines.join)
+sources.each { |name, path| FileUtils.cp(path, File.join(out, name)) }
+epoch = ENV["SOURCE_DATE_EPOCH"].to_s
+File.write(File.join(out, "source-date-epoch"), "#{epoch}\n") unless epoch.empty?
+exts = ENV["RUBY_WASM_ADDITIONAL_EXTS"].to_s
+File.write(File.join(out, "additional-exts"), "#{exts}\n") unless exts.empty?
+puts "wrote #{out}: #{lines.length} digests#{epoch.empty? ? ", no source-date-epoch" : ", source-date-epoch #{epoch}"}"

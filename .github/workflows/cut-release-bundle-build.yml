@@ -123,6 +123,11 @@ jobs:
             out/bundle/*.tar.gz.sha256
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
+        with:
+          name: reference-${{ inputs.build_name }}
+          path: out/reference
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: capture-${{ inputs.build_name }}

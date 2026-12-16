@@ -5,7 +5,8 @@
 #
 #   bin/compare-reference <build-tree> <reference-dir|none> <capture-dir>
 #
-# With a directory: every digest and the file set must match its
+# With a seed (a directory holding `seed` and `source-date-epoch`, and no
+# listing): nothing is compared, and it says so. With a directory: every digest and the file set must match its
 # tree-before.sha256, and the capture's link recipe must equal the one selected
 # from its copy.build-ext-n.out. Exit 0 on a match; 1 printing every difference;
 # 2 when the reference could not be read.
@@ -34,6 +35,13 @@ def stop(message)
 end
 
 listing = File.join(reference, "tree-before.sha256")
+# A seed is a directory that states a source-date-epoch and nothing to
+# reproduce: the first Build of a new Build name is made under its date, and
+# its own run writes the fixture the next Rehearsal is held to.
+if !File.exist?(listing) && File.file?(File.join(reference, "seed")) && File.file?(File.join(reference, "source-date-epoch"))
+  puts "seed #{reference}: built under its source-date-epoch, compared with nothing"
+  exit 0
+end
 stop "#{listing} is not a file" unless File.file?(listing)
 want = Reference.parse(File.binread(listing)) || stop("#{listing} is not in sha256sum form")
 stop "#{listing} lists nothing" if want.empty?

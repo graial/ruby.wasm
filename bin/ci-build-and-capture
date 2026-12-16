@@ -39,14 +39,17 @@ if [ "$reference" != none ]; then
   echo "source-date-epoch: $epoch"
   # A fixture states the extensions its Build added to the Profile's list, if
   # any, so a Rehearsal asked to reproduce it cannot be run with another list.
-  exts_file="$release/$reference/additional-exts"
-  want_exts=""
-  if [ -f "$exts_file" ]; then
-    want_exts=$(tr -d '[:space:]' < "$exts_file")
-  fi
-  if [ "${RUBY_WASM_ADDITIONAL_EXTS:-}" != "$want_exts" ]; then
-    echo "STOP  RUBY_WASM_ADDITIONAL_EXTS is '${RUBY_WASM_ADDITIONAL_EXTS:-}'; $reference was built with '$want_exts'" >&2
-    exit 2
+  # A seed has no listing and holds nothing to reproduce.
+  if [ -f "$release/$reference/tree-before.sha256" ]; then
+    exts_file="$release/$reference/additional-exts"
+    want_exts=""
+    if [ -f "$exts_file" ]; then
+      want_exts=$(tr -d '[:space:]' < "$exts_file")
+    fi
+    if [ "${RUBY_WASM_ADDITIONAL_EXTS:-}" != "$want_exts" ]; then
+      echo "STOP  RUBY_WASM_ADDITIONAL_EXTS is '${RUBY_WASM_ADDITIONAL_EXTS:-}'; $reference was built with '$want_exts'" >&2
+      exit 2
+    fi
   fi
 fi
 echo "additional extensions: '${RUBY_WASM_ADDITIONAL_EXTS:-}'"
@@ -63,3 +66,4 @@ if [ "$reference" = none ]; then
 else
   ruby "$release/bin/compare-reference" "$tree" "$release/$reference" "$capture_dir"
 fi
+ruby "$release/bin/write-reference" "$tree" "$capture_dir" "$(dirname "$capture_dir")/reference"

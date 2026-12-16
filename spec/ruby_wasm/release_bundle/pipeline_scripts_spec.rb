@@ -170,10 +170,74 @@ RSpec.describe "the pipeline's scripts" do
       expect(err).to include("link recipe")
     end
 
+    it "compares nothing against a seed, and says so" do
+      seed = File.join(@dir, "seed")
+      write(File.join(seed, "seed"), "a seed\n")
+      write(File.join(seed, "source-date-epoch"), "1797379200\n")
+      out, err, st = script("compare-reference", @tree, seed, @cap)
+      expect(st).to be_success, err
+      expect(out).to include("compared with nothing")
+    end
+
+    it "is not fooled by a directory that only states a date" do
+      dated = File.join(@dir, "dated")
+      write(File.join(dated, "source-date-epoch"), "1797379200\n")
+      _o, err, st = script("compare-reference", @tree, dated, @cap)
+      expect(st.exitstatus).to eq(2)
+      expect(err).to include("tree-before.sha256")
+    end
+
     it "stops when the reference is missing, rather than comparing nothing" do
       _o, err, st = script("compare-reference", @tree, File.join(@dir, "absent"), @cap)
       expect(st.exitstatus).to eq(2)
       expect(err).to include("tree-before.sha256")
+    end
+  end
+
+  describe "bin/write-reference" do
+    before do
+      @tree = File.join(@dir, "tree")
+      write(File.join(@tree, "array.o"), "object\n")
+      write(File.join(@tree, "ruby"), "binary\n")
+      write(File.join(@tree, "install/usr/local/bin/ruby"), "binary\n")
+      write(File.join(@tree, "Makefile"), "not selected\n")
+      @cap = File.join(@dir, "cap")
+      %w[copy.build-ext-n.out tree.main-n.out copy.main-n.out].each do |n|
+        write(File.join(@cap, "transcripts", n), File.read(File.join(fixtures, "minimal", n)))
+      end
+      write(File.join(@cap, "link.raw.txt"), RubyWasm::ReleaseBundle::Capture.select(
+        link_transcript: File.binread(File.join(fixtures, "minimal", "copy.build-ext-n.out")),
+        main_transcript: File.binread(File.join(fixtures, "minimal", "tree.main-n.out")),
+        copy_main_transcript: File.binread(File.join(fixtures, "minimal", "copy.main-n.out"))
+      ).link_raw.to_s)
+      @out = File.join(@dir, "reference")
+    end
+
+    it "writes a fixture the same Build then reproduces" do
+      out, err, st = script("write-reference", @tree, @cap, @out,
+        env: { "SOURCE_DATE_EPOCH" => "1797379200", "RUBY_WASM_ADDITIONAL_EXTS" => "bigdecimal" })
+      expect(st).to be_success, err
+      expect(out).to include("3 digests, source-date-epoch 1797379200")
+      expect(File.read(File.join(@out, "tree-before.sha256")).lines.map { |l| l[66..].chomp }).to eq(
+        %w[./array.o ./install/usr/local/bin/ruby ./ruby]
+      )
+      expect(File.read(File.join(@out, "source-date-epoch"))).to eq("1797379200\n")
+      expect(File.read(File.join(@out, "additional-exts"))).to eq("bigdecimal\n")
+      o2, e2, st2 = script("compare-reference", @tree, @out, @cap)
+      expect(st2).to be_success, o2 + e2
+    end
+
+    it "states no date and no extensions when the Build had none" do
+      _o, err, st = script("write-reference", @tree, @cap, @out, env: { "SOURCE_DATE_EPOCH" => nil, "RUBY_WASM_ADDITIONAL_EXTS" => nil })
+      expect(st).to be_success, err
+      expect(Dir.children(@out).sort).to eq(%w[copy.build-ext-n.out copy.main-n.out tree-before.sha256 tree.main-n.out])
+    end
+
+    it "writes nothing into an existing directory" do
+      FileUtils.mkdir_p(@out)
+      _o, err, st = script("write-reference", @tree, @cap, @out)
+      expect(st.exitstatus).to eq(2)
+      expect(err).to include("exists already")
     end
   end
 
@@ -305,7 +369,7 @@ RSpec.describe "the pipeline's scripts" do
     before do
       @release = File.join(@dir, "release")
       @log = File.join(@dir, "log")
-      %w[check-build-guards compose-manifest-input capture-recipes compare-reference].each do |name|
+      %w[check-build-guards compose-manifest-input capture-recipes compare-reference write-reference].each do |name|
         write(File.join(@release, "bin", name), %(File.open(#{@log.inspect}, "a") { |f| f.puts(["#{name}", *ARGV].join(" ")) }\nexit((ENV["FAIL"] == "#{name}") ? 1 : 0)\n))
       end
       @env = {
@@ -331,7 +395,7 @@ RSpec.describe "the pipeline's scripts" do
       _o, e, st = run_it
       expect(st).to be_success, e
       expect(File.readlines(@log, chomp: true).map { |l| l.split(" ").first }).to eq(
-        %w[bundle bundle check-build-guards bundle compose-manifest-input capture-recipes compare-reference]
+        %w[bundle bundle check-build-guards bundle compose-manifest-input capture-recipes compare-reference write-reference]
       )
       expect(File.read(@log)).to include("bundle exec rake build:3.3-a-b-c-minimal\n")
     end
@@ -380,6 +444,27 @@ RSpec.describe "the pipeline's scripts" do
       expect(st.exitstatus).to eq(2)
       expect(err).to include("not a number of seconds")
       expect(File.exist?(@log)).to be(false)
+    end
+
+    it "writes the fixture into the capture's parent, after comparing" do
+      run_it
+      expect(File.read(@log)).to include("write-reference #{@checkout}/build/a-b-c/ruby-3.3-a-b-c-minimal #{@dir}/cap #{@dir}/reference\n")
+    end
+
+    it "builds nothing when the extensions differ from the fixture's" do
+      write(File.join(@release, "spec/fixtures/x/tree-before.sha256"), "")
+      write(File.join(@release, "spec/fixtures/x/additional-exts"), "bigdecimal\n")
+      _o, err, st = run_it("spec/fixtures/x")
+      expect(st.exitstatus).to eq(2)
+      expect(err).to include("RUBY_WASM_ADDITIONAL_EXTS is ''; spec/fixtures/x was built with 'bigdecimal'")
+      expect(File.exist?(@log)).to be(false)
+      _o, e2, st2 = run_it("spec/fixtures/x", env: { "RUBY_WASM_ADDITIONAL_EXTS" => "bigdecimal" })
+      expect(st2).to be_success, e2
+    end
+
+    it "takes any extensions with a seed, which reproduces nothing" do
+      _o, e, st = run_it("spec/fixtures/x", env: { "RUBY_WASM_ADDITIONAL_EXTS" => "bigdecimal" })
+      expect(st).to be_success, e
     end
 
     it "resolves a reference inside the release checkout, and passes none as it is" do

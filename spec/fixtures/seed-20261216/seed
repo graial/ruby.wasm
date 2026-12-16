@@ -1,0 +1,3 @@
+A seed: the first Build of a Build name is made under this source-date-epoch
+(2026-12-16 00:00:00 UTC) and compared with nothing. Its run writes the
+fixture that later Rehearsals are held to.
