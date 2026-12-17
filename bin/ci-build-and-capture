@@ -53,6 +53,11 @@ if [ "$reference" != none ]; then
   fi
 fi
 echo "additional extensions: '${RUBY_WASM_ADDITIONAL_EXTS:-}'"
+reference_dir=none
+if [ "$reference" != none ]; then
+  reference_dir="$release/$reference"
+fi
+ruby "$release/bin/build-inputs" check "$checkout" "$reference_dir"
 
 cd "$checkout"
 bundle install

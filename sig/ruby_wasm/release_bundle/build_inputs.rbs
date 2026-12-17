@@ -1,0 +1,20 @@
+module RubyWasm
+  module ReleaseBundle
+    module BuildInputs
+      NAME: Regexp
+      VERSION: Regexp
+      DIGEST: Regexp
+      KEYS: Array[String]
+      BUILD_KEYS: Array[String]
+      CHECKED: Array[String]
+      VARIABLES: Array[String]
+
+      def self.variables: (Hash[String, untyped] config, String build_name, ?String added) -> Hash[String, String]
+      def self.ext_gem: (Hash[String, untyped] gems, String name) -> String
+      def self.pinned: (untyped pin, String where) -> Hash[String, String]
+      def self.known: (Hash[String, untyped] hash, Array[String] keys, String where) -> void
+      def self.unread: (untyped env, Array[String] sources) -> Array[String]
+      def self.to_text: (untyped env) -> String
+    end
+  end
+end

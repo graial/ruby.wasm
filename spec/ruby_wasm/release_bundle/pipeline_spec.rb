@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "yaml"
+require "ruby_wasm/release_bundle/build_inputs"
 
 # ADR-0030: the pipeline carries no knowledge of what it is building for. This
 # catches a regression on any push. The Acceptance run is what proves it.
@@ -14,11 +15,11 @@ RSpec.describe "the release pipeline" do
     assemble-bundle capture-recipes check-config-agreement check-manifest.rb extract-paths
     preflight-release postflight-release check-build-guards compose-manifest-input
     compare-reference pack-bundle github-date check-workflow-state publish-release
-    ci-build-and-capture summarize-build write-reference
+    ci-build-and-capture summarize-build write-reference build-inputs check-dependency-releases
   ].map { |n| "bin/#{n}" }
   instruments = Dir.glob("lib/ruby_wasm/release_bundle/*.rb", base: root) +
     Dir.glob("sig/ruby_wasm/release_bundle/*.rbs", base: root) +
-    scripts + %w[.github/workflows/cut-release-bundle.yml .github/workflows/cut-release-bundle-build.yml]
+    scripts + %w[config/build-inputs.yml .github/workflows/cut-release-bundle.yml .github/workflows/cut-release-bundle-build.yml]
 
   it "scans something: a list that found nothing would pass" do
     expect(instruments.length).to be > 30
@@ -94,14 +95,15 @@ RSpec.describe "the release pipeline" do
     expect(jobs["cut"]["with"]["additional_exts"]).to eq("${{ inputs.additional_exts }}")
   end
 
-  it "passes the OpenSSL pin and the extensions into the builder" do
-    env = build["jobs"]["build"]["env"]
-    expect(env["RUBY_WASM_OPENSSL_VERSION"]).to match(/\A\d+\.\d+\.\d+\z/)
-    expect(env["RUBY_WASM_OPENSSL_SHA256"]).to match(/\A\h{64}\z/)
-    text = File.read(File.join(root, ".github/workflows/cut-release-bundle-build.yml"))
-    %w[RUBY_WASM_OPENSSL_VERSION RUBY_WASM_OPENSSL_SHA256 RUBY_WASM_ADDITIONAL_EXTS].each do |name|
-      expect(text).to include("-e #{name}")
-    end
+  it "passes every input config/build-inputs.yml can give into the builder" do
+    steps = build["jobs"]["build"]["steps"]
+    read = steps.index { |s| s["run"].to_s.include?("bin/build-inputs env release/config/build-inputs.yml") }
+    start = steps.index { |s| s["run"].to_s.include?("build-exec") }
+    expect(read).to be < start
+    expect(steps[read]["run"]).to include('tee -a "$GITHUB_ENV"')
+    given = RubyWasm::ReleaseBundle::BuildInputs::VARIABLES
+    expect(steps[start]["run"].scan(/-e (RUBY_WASM_\w+)/).flatten).to match_array(given)
+    expect(build["jobs"]["build"]["env"].keys.grep(/RUBY_WASM/)).to eq([])
   end
 
   it "requires upstream's release workflow to be disabled" do

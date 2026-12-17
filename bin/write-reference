@@ -8,12 +8,13 @@
 #
 # The fixture is the fixture sheet's digests (tree-before.sha256), the three
 # transcripts the link recipe is selected from, the source-date-epoch the
-# Build ran under if any, and the extensions it added to the Profile's list if
-# any. Exit 2 when it cannot write one; it writes nothing into an existing
+# Build ran under if any, the extensions it added to the Profile's list if any,
+# and its other inputs if any (build-inputs). Exit 2 when it cannot write one; it writes nothing into an existing
 # directory.
 
 require "digest"
 require "fileutils"
+require_relative "../lib/ruby_wasm/release_bundle/build_inputs"
 require_relative "../lib/ruby_wasm/release_bundle/reference"
 
 Reference = RubyWasm::ReleaseBundle::Reference
@@ -46,4 +47,6 @@ epoch = ENV["SOURCE_DATE_EPOCH"].to_s
 File.write(File.join(out, "source-date-epoch"), "#{epoch}\n") unless epoch.empty?
 exts = ENV["RUBY_WASM_ADDITIONAL_EXTS"].to_s
 File.write(File.join(out, "additional-exts"), "#{exts}\n") unless exts.empty?
+inputs = RubyWasm::ReleaseBundle::BuildInputs.to_text(ENV)
+File.write(File.join(out, "build-inputs"), inputs) unless inputs.empty?
 puts "wrote #{out}: #{lines.length} digests#{epoch.empty? ? ", no source-date-epoch" : ", source-date-epoch #{epoch}"}"

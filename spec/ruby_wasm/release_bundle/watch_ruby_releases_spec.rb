@@ -30,10 +30,11 @@ RSpec.describe "the Ruby release listener" do
     expect(text).not_to include("secrets.")
   end
 
-  it "reads the sources from cut, where Builds come from" do
-    checkout = job["steps"].find { |s| s.dig("with", "path") == "cut" }
-    expect(checkout.dig("with", "ref")).to eq("cut")
-    expect(text).to include("check cut/lib/ruby_wasm/cli.rb")
+  it "reads and proposes against the one branch Builds come from" do
+    expect(job["env"]["SOURCE_BRANCH"]).to eq("cut").or eq("release")
+    checkout = job["steps"].find { |s| s.dig("with", "path") == "source" }
+    expect(checkout.dig("with", "ref")).to eq("${{ env.SOURCE_BRANCH }}")
+    expect(text).to include("check source/lib/ruby_wasm/cli.rb", '--base "$SOURCE_BRANCH"')
   end
 
   it "names no particular platform's target" do

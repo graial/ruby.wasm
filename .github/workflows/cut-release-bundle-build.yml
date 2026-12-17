@@ -45,9 +45,6 @@ jobs:
       RELEASE: /home/me/release
       OUT: /home/me/out
       BUILD_NAME: ${{ inputs.build_name }}
-      RUBY_WASM_OPENSSL_VERSION: "3.5.10"
-      RUBY_WASM_OPENSSL_SHA256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
-      RUBY_WASM_ADDITIONAL_EXTS: ${{ inputs.additional_exts }}
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       asset: ${{ steps.pack.outputs.asset }}
@@ -68,6 +65,12 @@ jobs:
         with:
           ruby-version: "3.4.1"
           bundler-cache: false
+      - name: Read what this Build is given
+        env:
+          ADDITIONAL_EXTS: ${{ inputs.additional_exts }}
+        run: |
+          given=$(ruby release/bin/build-inputs env release/config/build-inputs.yml "$BUILD_NAME" "$ADDITIONAL_EXTS")
+          echo "$given" | tee -a "$GITHUB_ENV"
       - name: Build the builder image
         run: docker build --tag release-bundle-builder release/builders/wasm32-unknown-wasip1
       - name: Start the builder, with the checkout at the Reserved path
@@ -81,7 +84,7 @@ jobs:
             -e "RUBYWASM_UID=$(id -u)" -e "RUBYWASM_GID=$(id -g)" \
             --name builder \
             release-bundle-builder /bin/sh
-          echo 'docker exec -u me -e RUBY_WASM_OPENSSL_VERSION -e RUBY_WASM_OPENSSL_SHA256 -e RUBY_WASM_ADDITIONAL_EXTS builder "$@"' > build-exec
+          echo 'docker exec -u me -e RUBY_WASM_OPENSSL_VERSION -e RUBY_WASM_OPENSSL_SHA256 -e RUBY_WASM_OPENSSL_CONFIGURE_ARGS -e RUBY_WASM_EXT_GEMS -e RUBY_WASM_EXCLUDED_EXTS -e RUBY_WASM_ADDITIONAL_EXTS builder "$@"' > build-exec
           chmod +x build-exec
           timeout 30 bash -c 'until ./build-exec true; do sleep 1; done'
       - name: Build and capture

@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#
+# Compares what config/build-inputs.yml pins with what is released.
+#
+#   bin/check-dependency-releases openssl <config> <ls-remote.txt>
+#   bin/check-dependency-releases gem <config> <name> <versions.json>
+#     Prints "<from> <to> <sha256 or ->" if a newer patch release is out, and
+#     nothing otherwise. OpenSSL's tags state no digest.
+#   bin/check-dependency-releases bump <config> openssl|gem:<name> <version> <sha256>
+#     Rewrites <config>.
+#
+# Exit 2 on unusable arguments or a pin it cannot find.
+
+require "yaml"
+require_relative "../lib/ruby_wasm/release_bundle/dependency_releases"
+
+DR = RubyWasm::ReleaseBundle::DependencyReleases
+
+begin
+  command, config, *rest = ARGV
+  raise ArgumentError, "usage: check-dependency-releases openssl|gem|bump <config> ..." if config.nil? || rest.empty?
+  inputs = YAML.safe_load_file(config)
+  case command
+  when "openssl"
+    from = inputs.fetch("openssl").fetch("version")
+    to = DR.newer(from, DR.openssl_versions(File.read(rest[0])))
+    puts "#{from} #{to} -" if to
+  when "gem"
+    raise ArgumentError, "gem needs <name> <versions.json>" if rest.length != 2
+    from = inputs.fetch("gems").fetch(rest[0]).fetch("version")
+    versions = DR.gem_versions(File.read(rest[1]))
+    to = DR.newer(from, versions.keys)
+    puts "#{from} #{to} #{versions.fetch(to)}" if to
+  when "bump"
+    what, version, sha256 = rest
+    raise ArgumentError, "bump needs <what> <version> <sha256>" if sha256.nil?
+    from = what == "openssl" ? inputs.fetch("openssl") : inputs.fetch("gems").fetch(what.delete_prefix("gem:"))
+    File.write(config, DR.bump(File.read(config), from: from, to: { "version" => version, "sha256" => sha256 }))
+  else
+    raise ArgumentError, "#{command.inspect} is not openssl, gem or bump"
+  end
+rescue ArgumentError, KeyError, Errno::ENOENT, JSON::ParserError => e
+  warn "STOP  #{e.message}"
+  exit 2
+end

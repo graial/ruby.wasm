@@ -1,0 +1,12 @@
+module RubyWasm
+  module ReleaseBundle
+    module DependencyReleases
+      VERSION: Regexp
+
+      def self.openssl_versions: (String ls_remote) -> Array[String]
+      def self.gem_versions: (String json) -> Hash[String, String]
+      def self.newer: (String current, Array[String] versions) -> String?
+      def self.bump: (String text, from: Hash[String, String], to: Hash[String, String]) -> String
+    end
+  end
+end

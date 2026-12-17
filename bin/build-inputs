@@ -1,0 +1,43 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#
+# Says what a Build is given beyond its name, and checks that it was read.
+#
+#   bin/build-inputs env <config> <build-name> [<additional-exts>]
+#     Prints NAME=value lines, for a workflow's environment file.
+#   bin/build-inputs check <checkout> <reference-dir|none>
+#     Stops (2) if the checkout reads none of an input that is set, or if a
+#     Reference fixture was built with other inputs. A seed, which reproduces
+#     nothing, takes any.
+
+require_relative "../lib/ruby_wasm/release_bundle/build_inputs"
+
+Inputs = RubyWasm::ReleaseBundle::BuildInputs
+
+begin
+  case ARGV.shift
+  when "env"
+    config, build_name, added = ARGV
+    raise ArgumentError, "env needs <config> <build-name>" if build_name.nil?
+    Inputs.variables(YAML.safe_load_file(config), build_name, added.to_s).each { |name, value| puts "#{name}=#{value}" }
+  when "check"
+    checkout, reference = ARGV
+    raise ArgumentError, "check needs <checkout> <reference-dir|none>" if reference.nil?
+    sources = Dir.glob(File.join(checkout, "lib/ruby_wasm/{cli.rb,build.rb,build/**/*.rb}")).map { |f| File.read(f) }
+    unread = Inputs.unread(ENV, sources)
+    unless unread.empty?
+      raise ArgumentError, "the commit built doesn't read #{unread.join(", ")}: it would build something else"
+    end
+    if reference != "none" && File.file?(File.join(reference, "tree-before.sha256"))
+      file = File.join(reference, "build-inputs")
+      want = File.file?(file) ? File.read(file) : ""
+      have = Inputs.to_text(ENV)
+      raise ArgumentError, "#{reference} was built with other inputs\n  it: #{want.inspect}\n  this run: #{have.inspect}" if want != have
+    end
+  else
+    raise ArgumentError, "usage: build-inputs env|check ..."
+  end
+rescue ArgumentError, KeyError, Errno::ENOENT => e
+  warn "STOP  #{e.message}"
+  exit 2
+end

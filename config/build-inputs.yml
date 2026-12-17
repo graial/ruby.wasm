@@ -1,0 +1,82 @@
+# What a Build is given beyond its name. bin/build-inputs turns this into the
+# environment the built commit reads, and every run's summary repeats it.
+#
+# The weekly listener (watch-dependency-releases.yml) proposes newer patch
+# releases of openssl and of the openssl gem, by rewriting the versions and
+# digests here.
+
+openssl:
+  version: "3.5.10"
+  sha256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+
+# Gems built inside Ruby's own ext/, in place of the copy Ruby carries.
+gems:
+  # Ruby 3.3's own openssl gem, 3.2.4, doesn't compile without RC2 and DSA, and
+  # neither Ruby's has ML-KEM's encapsulate, which is new in 4.1.0.
+  openssl:
+    version: "4.1.0"
+    sha256: "b5e2d34361ff57a5d8d66ca998da106c07810af57c95b840a470edd65bf2f207"
+
+# What OpenSSL is configured without, so that a full module stays small enough
+# to deploy. Kept on purpose: AES, RSA, the elliptic curves, Ed25519 and X25519,
+# ML-DSA and ML-KEM. Never add no-deprecated: a consumer installs its own
+# RAND_METHOD, which is a deprecated API.
+openssl_trim:
+  # Protocols and formats with no use where there is no network
+  - no-cmp
+  - no-cms
+  - no-comp
+  - no-ct
+  - no-dtls
+  - no-http
+  - no-nextprotoneg
+  - no-ocsp
+  - no-psk
+  - no-rfc3779
+  - no-srp
+  - no-srtp
+  - no-ssl-trace
+  - no-ts
+  # Loading code at run time, and reading a configuration file
+  - no-autoload-config
+  - no-dso
+  - no-engine
+  - no-legacy
+  - no-module
+  - no-uplink
+  # Old, regional or rarely used algorithms
+  - no-argon2
+  - no-aria
+  - no-bf
+  - no-camellia
+  - no-cast
+  - no-des
+  - no-dh
+  - no-dsa
+  - no-ec2m
+  - no-gost
+  - no-idea
+  - no-mdc2
+  - no-multiblock
+  - no-rc2
+  - no-rc4
+  - no-seed
+  - no-siv
+  - no-slh-dsa
+  - no-sm2
+  - no-sm3
+  - no-sm4
+  - no-whirlpool
+
+# Per <Ruby minor release>-<Profile>. A Build not listed gets the OpenSSL
+# version and nothing else.
+builds:
+  "3.3-full":
+    openssl_trim: true
+    ext_gems: [openssl]
+  "4.0-full":
+    openssl_trim: true
+    # bigdecimal is the copy Ruby 4.0 bundles: a gem, no longer in ext/.
+    ext_gems: [openssl, bigdecimal]
+    additional_exts: [bigdecimal]
+    excluded_exts: [ripper]

@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 
 require "open3"
+require_relative "build_inputs"
 
 module RubyWasm
   module ReleaseBundle
     class BuildSummary
       NAME = /\A(?<version>[^-]+)-(?<target>.+)-(?<profile>[^-]+)\z/
-      ENV_KEYS = %w[RUBY_WASM_ADDITIONAL_EXTS RUBY_WASM_OPENSSL_VERSION RUBY_WASM_OPENSSL_SHA256].freeze
+      ENV_KEYS = BuildInputs::VARIABLES
 
       attr_reader :rows
 

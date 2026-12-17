@@ -223,6 +223,7 @@ RSpec.describe "the pipeline's scripts" do
       )
       expect(File.read(File.join(@out, "source-date-epoch"))).to eq("1797379200\n")
       expect(File.read(File.join(@out, "additional-exts"))).to eq("bigdecimal\n")
+      expect(File.exist?(File.join(@out, "build-inputs"))).to be(false)
       o2, e2, st2 = script("compare-reference", @tree, @out, @cap)
       expect(st2).to be_success, o2 + e2
     end
@@ -369,7 +370,7 @@ RSpec.describe "the pipeline's scripts" do
     before do
       @release = File.join(@dir, "release")
       @log = File.join(@dir, "log")
-      %w[check-build-guards compose-manifest-input capture-recipes compare-reference write-reference].each do |name|
+      %w[build-inputs check-build-guards compose-manifest-input capture-recipes compare-reference write-reference].each do |name|
         write(File.join(@release, "bin", name), %(File.open(#{@log.inspect}, "a") { |f| f.puts(["#{name}", *ARGV].join(" ")) }\nexit((ENV["FAIL"] == "#{name}") ? 1 : 0)\n))
       end
       @env = {
@@ -395,9 +396,15 @@ RSpec.describe "the pipeline's scripts" do
       _o, e, st = run_it
       expect(st).to be_success, e
       expect(File.readlines(@log, chomp: true).map { |l| l.split(" ").first }).to eq(
-        %w[bundle bundle check-build-guards bundle compose-manifest-input capture-recipes compare-reference write-reference]
+        %w[build-inputs bundle bundle check-build-guards bundle compose-manifest-input capture-recipes compare-reference write-reference]
       )
       expect(File.read(@log)).to include("bundle exec rake build:3.3-a-b-c-minimal\n")
+    end
+
+    it "builds nothing when its inputs are refused" do
+      _o, _e, st = run_it(env: { "FAIL" => "build-inputs" })
+      expect(st.success?).to be(false)
+      expect(File.readlines(@log).length).to eq(1)
     end
 
     it "derives the tree from the name" do

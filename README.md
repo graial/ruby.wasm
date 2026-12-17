@@ -25,10 +25,24 @@ Then the Ruby:
 
 - **3.3** is in security maintenance until **31 March 2027**, and its bundles
   follow its newest patch release. Choose it while your dependencies need it.
-- **4.0** is in normal maintenance. Its `full` drops `nkf` (a bundled gem
-  since Ruby 3.4), and is cut asking for `bigdecimal`, which Rails needs.
-  Each bundle's Build Manifest lists the extensions it actually linked: check
-  it before choosing 4.0 for Rails.
+- **4.0** is in normal maintenance. No 4.0 bundle is published yet.
+
+Each bundle's Build Manifest lists the extensions it actually linked.
+
+### What `full` leaves out
+
+`full` means everything that fits under the code limit below, not everything
+Ruby and OpenSSL offer. It isn't the same list as upstream's `full`, nor the
+same on 3.3 and 4.0. From the bundles after `20261217.1`:
+
+- **On both Rubies, OpenSSL is trimmed.** Gone: DH, DSA, 3DES and other old or
+  regional ciphers, SLH-DSA, OCSP and timestamping. Still there: AES, RSA, the
+  elliptic curves, Ed25519, X25519, ML-DSA and ML-KEM.
+- **On both, the `openssl` gem is 4.1.0,** in place of the one Ruby carries.
+- **4.0 has no `ripper`** (use `prism`, which is built in) and no `nkf`. It
+  links `bigdecimal`, which Rails needs.
+
+[`config/build-inputs.yml`](config/build-inputs.yml) is the list, and says why.
 
 **Start from a quickstart:**
 
@@ -56,11 +70,13 @@ Latest measurements: ruby_wasm_builder **0.17.0** (Ruby 3.3.3, OpenSSL 3.2.0):
 - **`main`** is exactly what is under review upstream as
   [ruby/ruby.wasm#653](https://github.com/ruby/ruby.wasm/pull/653): the
   `wasm32-unknown-icp` target.
-- **`cut`** is `main` with the other upstream pull requests this fork has open
-  applied on top, one topic branch after another. Builds come from a commit
-  of `cut` (or of `main`), and a bundle's `fork_commit` names it.
-- **`release`** (the default branch) holds the tooling that builds, captures,
-  checks and publishes a bundle, and this page.
+- **`cut`** is temporary. Rehearsals are cut from it to prove that `full` fits
+  the limits above with the latest security patches of Ruby and OpenSSL 3.5.
+  Once proved, it is merged into `release` and kept as an example for upstream.
+- **`release`** (the default branch) is what bundles are published from. It also
+  holds the tooling that builds, captures, checks and publishes them, what each
+  Build is given (`config/build-inputs.yml`), and this page. A bundle's
+  `fork_commit` names the commit it was built from.
 
 ## Getting a bundle
 

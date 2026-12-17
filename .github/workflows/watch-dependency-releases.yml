@@ -1,0 +1,104 @@
+# Watches OpenSSL and the gems config/build-inputs.yml pins.
+#
+# A newer patch release of one: a branch off release that moves the pin, with
+# its SHA-256, a pull request to release, and a Rehearsal of each Build that
+# takes it, from that branch's own inputs. It stays within the pinned minor
+# release, and it never cuts or publishes a bundle.
+name: Watch OpenSSL and gem releases
+
+on:
+  schedule:
+    - cron: "47 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: watch-dependency-releases
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      # The gems pinned in config/build-inputs.yml.
+      GEMS: "openssl"
+      # The Builds that take these pins, as <Ruby minor release>-<Profile>.
+      REHEARSED: "3.3-full 4.0-full"
+      # The branch Builds come from: cut while a batch is being proved on it, and
+      # release once cut is merged and frozen.
+      SOURCE_BRANCH: cut
+      # The Rehearsals build this triple, which every Build here aliases.
+      REHEARSAL_TRIPLE: wasm32-unknown-wasip1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.1"
+          bundler-cache: false
+      - name: Find newer patch releases
+        run: |
+          config=config/build-inputs.yml
+          : > "$RUNNER_TEMP/findings"
+          git ls-remote --tags https://github.com/openssl/openssl 'openssl-*' > "$RUNNER_TEMP/openssl-tags"
+          found=$(ruby bin/check-dependency-releases openssl "$config" "$RUNNER_TEMP/openssl-tags")
+          if [ -n "$found" ]; then
+            read -r from to _ <<<"$found"
+            # Beside the release, not the tag: a tag can come before it.
+            url="https://github.com/openssl/openssl/releases/download/openssl-$to/openssl-$to.tar.gz.sha256"
+            if curl -fsSL --retry 3 -o "$RUNNER_TEMP/openssl.sha256" "$url"; then
+              echo "openssl $from $to $(grep -oE '[0-9a-f]{64}' "$RUNNER_TEMP/openssl.sha256" | head -n 1)" >> "$RUNNER_TEMP/findings"
+            else
+              echo "openssl $to is tagged and has no published digest yet"
+            fi
+          fi
+          for gem in $GEMS; do
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$gem.json" "https://rubygems.org/api/v1/versions/$gem.json"
+            found=$(ruby bin/check-dependency-releases gem "$config" "$gem" "$RUNNER_TEMP/$gem.json")
+            if [ -n "$found" ]; then
+              echo "gem:$gem $found" >> "$RUNNER_TEMP/findings"
+            fi
+          done
+          cat "$RUNNER_TEMP/findings"
+      - name: Propose each
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
+          built=$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | cut -f1)
+          while read -r what from to sha; do
+            case "$what" in
+              gem:*) branch="${what#gem:}-gem-$to"; title="${what#gem:} gem $to" ;;
+              *) branch="$what-$to"; title="OpenSSL $to" ;;
+            esac
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              echo "$branch exists already: nothing to do for $to"
+              continue
+            fi
+            git switch --quiet --create "$branch" "$base"
+            ruby bin/check-dependency-releases bump config/build-inputs.yml "$what" "$to" "$sha"
+            git commit --quiet --all --message "Build with $title
+
+          $from -> $to, with the SHA-256 published for it."
+            git push --quiet origin "$branch"
+            gh pr create --repo "$GITHUB_REPOSITORY" --base release --head "$branch" \
+              --title "$title" \
+              --body "$title is released; \`config/build-inputs.yml\` pins $from.
+
+          - Its SHA-256 is \`$sha\`.
+          - Rehearsals of $REHEARSED were started from \`$SOURCE_BRANCH\` (\`$built\`) with this branch's inputs, and \`reference: none\`. They are in the Actions tab under *Cut a Release Bundle*.
+          - Read its changes, and merge it once they are green."
+            for build in $REHEARSED; do
+              gh workflow run cut-release-bundle.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" \
+                -f build_name="${build%-*}-$REHEARSAL_TRIPLE-${build##*-}" -f main_commit="$built" \
+                -f ordinal=1 -f reference=none -f additional_exts=
+            done
+          done < "$RUNNER_TEMP/findings"

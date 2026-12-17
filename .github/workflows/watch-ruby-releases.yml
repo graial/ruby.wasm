@@ -1,7 +1,7 @@
 # Watches Ruby's release index for the minor releases this fork cuts.
 #
-# A newer patch release of one of them: a branch off cut that builds it, a pull
-# request to cut, and a Rehearsal of each Profile from that branch's commit. A
+# A newer patch release of one of them: a branch off SOURCE_BRANCH that builds
+# it, a pull request to it, and a Rehearsal of each Profile from that branch's commit. A
 # final release of a newer minor release: an issue, since a new minor release
 # needs its own source, may need another wasi-sdk, and is captured as evidence
 # before anything is cut. It never cuts or publishes a bundle.
@@ -29,6 +29,9 @@ jobs:
     env:
       # The Ruby minor releases this fork cuts bundles of.
       WATCHED: "3.3 4.0"
+      # The branch Builds come from: cut while a batch is being proved on it, and
+      # release once cut is merged and frozen.
+      SOURCE_BRANCH: cut
       # The Rehearsals build this triple, which every Build here aliases.
       REHEARSAL_TRIPLE: wasm32-unknown-wasip1
       GH_TOKEN: ${{ github.token }}
@@ -40,8 +43,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: cut
-          path: cut
+          ref: ${{ env.SOURCE_BRANCH }}
+          path: source
           fetch-depth: 0
       - uses: ruby/setup-ruby@v1
         with:
@@ -49,42 +52,42 @@ jobs:
           bundler-cache: false
       - name: Read Ruby's release index
         run: curl -fsSL --retry 3 -o index.txt https://cache.ruby-lang.org/pub/ruby/index.txt
-      - name: Compare it with cut's sources
+      - name: Compare it with the sources Builds come from
         run: |
-          ruby release/bin/check-ruby-releases check cut/lib/ruby_wasm/cli.rb index.txt $WATCHED > findings.json
+          ruby release/bin/check-ruby-releases check source/lib/ruby_wasm/cli.rb index.txt $WATCHED > findings.json
           cat findings.json
       - name: Propose each newer patch release
         run: |
-          git -C cut config user.name "github-actions[bot]"
-          git -C cut config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C source config user.name "github-actions[bot]"
+          git -C source config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           jq -c '.patch[]' findings.json | while read -r f; do
             minor=$(jq -r .minor <<<"$f"); from=$(jq -r .from <<<"$f"); to=$(jq -r .to <<<"$f")
             url=$(jq -r .url <<<"$f"); sha=$(jq -r .sha256 <<<"$f")
             branch="ruby-$to"
-            if git -C cut ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            if git -C source ls-remote --exit-code --heads origin "$branch" >/dev/null; then
               echo "$branch exists already: nothing to do for $to"
               continue
             fi
-            git -C cut switch --quiet --create "$branch" origin/cut
-            ruby release/bin/check-ruby-releases bump cut/lib/ruby_wasm/cli.rb "$minor" "$to" "$url" "$sha"
-            git -C cut commit --quiet --all --message "Build Ruby $to
+            git -C source switch --quiet --create "$branch" "origin/$SOURCE_BRANCH"
+            ruby release/bin/check-ruby-releases bump source/lib/ruby_wasm/cli.rb "$minor" "$to" "$url" "$sha"
+            git -C source commit --quiet --all --message "Build Ruby $to
 
           $from -> $to, with the SHA-256 Ruby's release index publishes for it."
-            git -C cut push --quiet origin "$branch"
-            commit=$(git -C cut rev-parse HEAD)
-            gh pr create --repo "$GITHUB_REPOSITORY" --base cut --head "$branch" \
+            git -C source push --quiet origin "$branch"
+            commit=$(git -C source rev-parse HEAD)
+            gh pr create --repo "$GITHUB_REPOSITORY" --base "$SOURCE_BRANCH" --head "$branch" \
               --title "Ruby $to" \
-              --body "Ruby $to is in https://cache.ruby-lang.org/pub/ruby/index.txt; cut builds $from.
+              --body "Ruby $to is in https://cache.ruby-lang.org/pub/ruby/index.txt; $SOURCE_BRANCH builds $from.
 
           - Commit: \`$commit\`, with the tarball's SHA-256 \`$sha\`.
           - Rehearsals of \`$minor-$REHEARSAL_TRIPLE-minimal\` and \`-full\` were started from it, with \`reference: none\`. They are in the Actions tab under *Cut a Release Bundle*.
-          - The change belongs to the topic branch for Ruby patch releases. Fold it in there and rebuild cut from its topic branches; this branch is the evidence that it builds."
+          - Merge it once both are green."
             for profile in minimal full; do
               gh workflow run cut-release-bundle.yml --repo "$GITHUB_REPOSITORY" --ref release \
                 -f build_name="$minor-$REHEARSAL_TRIPLE-$profile" -f main_commit="$commit" \
                 -f ordinal=1 -f reference=none -f additional_exts=
             done
-            git -C cut switch --quiet --detach origin/cut
+            git -C source switch --quiet --detach "origin/$SOURCE_BRANCH"
           done
       - name: Open an issue for each newer minor release
         run: |

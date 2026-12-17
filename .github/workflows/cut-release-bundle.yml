@@ -15,7 +15,7 @@ on:
         required: true
       main_commit:
         type: string
-        description: "The commit to build, as a full commit id: main, or a commit of cut"
+        description: "The commit to build, as a full commit id: a commit of cut for a Rehearsal, of release to publish"
         required: true
       ordinal:
         type: string
@@ -27,7 +27,7 @@ on:
         required: true
       additional_exts:
         type: string
-        description: "Extensions added to the Profile's list (RUBY_WASM_ADDITIONAL_EXTS), comma-separated, or empty"
+        description: "Extensions added to what config/build-inputs.yml gives this Build, comma-separated, or empty"
         default: ""
       publish:
         type: boolean
