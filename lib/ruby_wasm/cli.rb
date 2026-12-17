@@ -173,6 +173,18 @@ module RubyWasm
       RubyWasmExt::WasiVfs.run_cli([$0, "pack", *args])
     end
 
+    # Takes extensions out of a profile's list. A name that isn't on the list
+    # stops the build, because it would otherwise change nothing silently.
+    def self.exclude_exts(exts, excluded)
+      list = exts.split(",")
+      names = excluded.split(",")
+      unknown = names - list
+      unless unknown.empty?
+        raise "RUBY_WASM_EXCLUDED_EXTS names #{unknown.join(", ")}, which this profile doesn't build"
+      end
+      (list - names).join(",")
+    end
+
     private
 
     def build_config(options)
@@ -181,7 +193,10 @@ module RubyWasm
       config[:target] = options[:target_triplet]
       case options[:profile]
       when "full"
-        config[:default_exts] = config[:all_default_exts] || ""
+        config[:default_exts] = self.class.exclude_exts(
+          config[:all_default_exts] || "",
+          ENV["RUBY_WASM_EXCLUDED_EXTS"] || ""
+        )
         env_additional_exts = ENV["RUBY_WASM_ADDITIONAL_EXTS"] || ""
         unless env_additional_exts.empty?
           config[:default_exts] += "," + env_additional_exts

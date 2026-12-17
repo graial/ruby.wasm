@@ -1,11 +1,13 @@
 require "digest"
 require_relative "./product"
+require_relative "./ext_gem"
 
 module RubyWasm
   class BuildSource < BuildProduct
     def initialize(params, build_dir)
       @params = params
       @build_dir = build_dir
+      @ext_gems = ExtGem.parse(ENV["RUBY_WASM_EXT_GEMS"])
     end
 
     def name
@@ -24,6 +26,7 @@ module RubyWasm
       else
         raise "unknown source type: #{@params[:type]}"
       end
+      @ext_gems.each { |gem| digest << gem.to_s }
     end
 
     def src_dir
@@ -95,8 +98,37 @@ module RubyWasm
       raise "#{File.basename(path)}: sha256 is #{actual}, expected #{expected}"
     end
 
+    # Says which gems were placed in the source's ext/.
+    def ext_gems_stamp
+      File.join(src_dir, ".rbwasm-ext-gems")
+    end
+
+    def ext_gems_placed?
+      placed = File.exist?(ext_gems_stamp) ? File.read(ext_gems_stamp) : ""
+      placed.split == @ext_gems.map(&:to_s)
+    end
+
+    # Replaces or adds extensions under ext/ with the gems asked for. A source
+    # that holds others is fetched again, since the originals are gone from it.
+    def place_ext_gems(executor)
+      return if ext_gems_placed?
+      if @params[:type] == "local"
+        raise "RUBY_WASM_EXT_GEMS can't change a local source: edit #{@params[:path]} instead"
+      end
+      if File.exist?(ext_gems_stamp)
+        executor.rm_rf src_dir
+        fetch(executor)
+      end
+      return if @ext_gems.empty?
+      # Written first, so that a source left half changed is fetched again.
+      executor.write ext_gems_stamp, "incomplete\n"
+      @ext_gems.each { |gem| gem.place(executor, src_dir) }
+      executor.write ext_gems_stamp, @ext_gems.map { |gem| "#{gem}\n" }.join
+    end
+
     def build(executor)
       fetch(executor) unless File.exist?(src_dir)
+      place_ext_gems(executor)
       unless File.exist?(configure_file)
         executor.system "ruby",
                         "tool/downloader.rb",

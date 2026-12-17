@@ -161,9 +161,29 @@ $ RUBY_WASM_ADDITIONAL_EXTS=digest,digest/sha2 rbwasm build --build-profile mini
 
 A build's directory is named for its profile, not its extension list, so after changing `RUBY_WASM_ADDITIONAL_EXTS`, rebuild with `--clean`: `--reconfigure` keeps the previous list.
 
+`RUBY_WASM_EXCLUDED_EXTS` leaves extensions out of the `full` profile, for a smaller module:
+
+```console
+$ RUBY_WASM_EXCLUDED_EXTS=ripper,coverage rbwasm build --build-profile full -o ruby.wasm
+```
+
+`RUBY_WASM_EXT_GEMS` builds gems with a C extension as if Ruby's own source held them in `ext/`, so a static build links them. Each entry is one of:
+
+- `name:version` or `name:version:sha256`: that release from RubyGems.org, in place of Ruby's own copy if it has one;
+- `name`: the copy Ruby's release bundles, for a gem it no longer keeps in `ext/`, such as `bigdecimal` since Ruby 3.4.
+
+It places the source; the extension is built when the profile or `RUBY_WASM_ADDITIONAL_EXTS` names it:
+
+```console
+$ RUBY_WASM_EXT_GEMS=openssl:4.1.0,bigdecimal RUBY_WASM_ADDITIONAL_EXTS=bigdecimal \
+  rbwasm build --ruby-version 4.0 --build-profile full -o ruby.wasm
+```
+
+These need `--clean` after a change too.
+
 ### OpenSSL
 
-The `full` profile defaults to OpenSSL 3.2.0. Set `RUBY_WASM_OPENSSL_VERSION`
+The `full` profile defaults to OpenSSL 3.5.10. Set `RUBY_WASM_OPENSSL_VERSION`
 to build another release, and check it against its SHA-256 with `RUBY_WASM_OPENSSL_SHA256`:
 
 ```console
@@ -171,6 +191,15 @@ $ RUBY_WASM_OPENSSL_VERSION=3.5.10 \
   RUBY_WASM_OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 \
   rbwasm build --build-profile full -o ruby.wasm
 ```
+
+`RUBY_WASM_OPENSSL_CONFIGURE_ARGS` adds options to OpenSSL's `Configure`, separated by spaces. Leaving out algorithms an application doesn't use makes the module smaller:
+
+```console
+$ RUBY_WASM_OPENSSL_CONFIGURE_ARGS="no-camellia no-aria no-seed no-idea" \
+  rbwasm build --build-profile full -o ruby.wasm
+```
+
+Ruby's `openssl` gem doesn't always compile when algorithms are left out. Version 3.2.4, in Ruby 3.3.14, needs RC2 and DSA; 4.0.2, in Ruby 4.0.10, doesn't.
 
 ## Notable Limitations
 

@@ -13,6 +13,8 @@ module RubyWasm
       @target = target
       @version = env_value("RUBY_WASM_OPENSSL_VERSION") || OPENSSL_VERSION
       @sha256 = env_value("RUBY_WASM_OPENSSL_SHA256") || OPENSSL_SHA256
+      @extra_configure_args =
+        (env_value("RUBY_WASM_OPENSSL_CONFIGURE_ARGS") || "").split
       super(target, toolchain)
     end
 
@@ -32,6 +34,28 @@ module RubyWasm
 
     def name
       "openssl-#{version}-#{target}"
+    end
+
+    def tarball_url
+      "https://github.com/openssl/openssl/releases/download/openssl-#{version}/openssl-#{version}.tar.gz"
+    end
+
+    # Extra configure options change what is built but not its name, so they
+    # enter the key on their own. Without any, the key is the name's, as before.
+    def cache_key(digest)
+      digest << name
+      @extra_configure_args.each { |arg| digest << arg }
+    end
+
+    # Says which options a finished build was configured with.
+    def configure_stamp
+      File.join(product_build_dir, "rbwasm-configure-args")
+    end
+
+    def built?
+      return false unless File.exist?(File.join(install_root, "lib", "libssl.a"))
+      built_with = File.exist?(configure_stamp) ? File.read(configure_stamp) : ""
+      built_with.split == @extra_configure_args
     end
 
     def self.verify_sha256(path, expected)
@@ -70,11 +94,11 @@ module RubyWasm
         args << "-fPIC"
       end
 
-      args + tools_args
+      args + @extra_configure_args + tools_args
     end
 
     def build(executor)
-      return if File.exist?(File.join(install_root, "lib", "libssl.a"))
+      return if built?
 
       executor.mkdir_p File.dirname(product_build_dir)
       executor.rm_rf product_build_dir
@@ -85,7 +109,7 @@ module RubyWasm
                       "-o",
                       tarball_path,
                       "-L",
-                      "https://github.com/openssl/openssl/releases/download/openssl-#{version}/openssl-#{version}.tar.gz"
+                      tarball_url
       self.class.verify_sha256(tarball_path, @sha256)
       executor.system "tar",
                       "xzf",
@@ -102,6 +126,9 @@ module RubyWasm
                       "install_dev",
                       "DESTDIR=#{destdir}",
                       chdir: product_build_dir
+      unless @extra_configure_args.empty?
+        executor.write configure_stamp, @extra_configure_args.join(" ") + "\n"
+      end
     end
 
     private
