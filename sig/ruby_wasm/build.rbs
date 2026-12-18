@@ -76,6 +76,7 @@ module RubyWasm
   class BuildSource < BuildProduct
     @params: Hash[untyped, untyped]
     @build_dir: String
+    @ext_gems: Array[ExtGem]
 
     def initialize: (untyped params, String build_dir) -> void
     def name: -> String
@@ -83,7 +84,27 @@ module RubyWasm
     def src_dir: -> String
     def configure_file: -> String
     def fetch: (BuildExecutor executor) -> void
+    def self.verify_sha256: (String path, String? expected) -> void
+    def ext_gems_stamp: -> String
+    def ext_gems_placed?: -> bool
+    def place_ext_gems: (BuildExecutor executor) -> void
     def build: (BuildExecutor executor) -> void
+  end
+
+  class ExtGem
+    BUNDLED: String
+    attr_reader name: String
+    attr_reader version: String?
+    attr_reader sha256: String?
+
+    def self.parse: (String? text) -> Array[ExtGem]
+    def initialize: (String name, String? version, String? sha256) -> void
+    def to_s: -> String
+    def url: -> String
+    def place: (BuildExecutor executor, String src_dir) -> void
+    def place_published: (BuildExecutor executor, String src_dir) -> void
+    def place_bundled: (BuildExecutor executor, String src_dir) -> void
+    def copy_into_ext: (BuildExecutor executor, String src_dir, String gem_dir) -> String
   end
 
   class BaseRubyProduct < BuildProduct
@@ -127,16 +148,30 @@ module RubyWasm
 
   class OpenSSLProduct < AutoconfProduct
     OPENSSL_VERSION: String
+    OPENSSL_SHA256: String
     @build_dir: String
+    @version: String
+    @sha256: String?
+    @extra_configure_args: Array[String]
 
     attr_reader target: Target
+    attr_reader version: String
     def initialize: (String build_dir, Target target, Toolchain toolchain) -> void
     def product_build_dir: -> String
     def destdir: -> String
     def install_root: -> String
     def name: -> String
+    def tarball_url: -> String
+    def cache_key: (Digest::SHA256 digest) -> void
+    def configure_stamp: -> String
+    def built?: -> bool
+    def self.verify_sha256: (String path, String? expected) -> void
     def configure_args: -> Array[String]
     def build: (BuildExecutor executor) -> void
+
+    private
+
+    def env_value: (String name) -> String?
   end
 
   class WasiVfsProduct < BuildProduct

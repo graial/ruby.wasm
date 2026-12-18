@@ -31,7 +31,7 @@ jobs:
       REHEARSED: "3.3-full 4.0-full"
       # The branch Builds come from: cut while a batch is being proved on it, and
       # release once cut is merged and frozen.
-      SOURCE_BRANCH: cut
+      SOURCE_BRANCH: release
       # The Rehearsals build this triple, which every Build here aliases.
       REHEARSAL_TRIPLE: wasm32-unknown-wasip1
       GH_TOKEN: ${{ github.token }}

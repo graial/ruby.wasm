@@ -84,7 +84,7 @@ class RubyWasm::Build
     digest << @toolchain.name
     digest << @libyaml.name
     digest << @zlib.name
-    digest << @openssl.name
+    @openssl.cache_key(digest)
     if wasi_vfs = @wasi_vfs
       digest << wasi_vfs.name
     end
