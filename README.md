@@ -25,7 +25,8 @@ Then the Ruby:
 
 - **3.3** is in security maintenance until **31 March 2027**, and its bundles
   follow its newest patch release. Choose it while your dependencies need it.
-- **4.0** is in normal maintenance. No 4.0 bundle is published yet.
+- **4.0** is in normal maintenance. Its first bundles are `…-20261218.1`.
+  Choose it for a new application.
 
 Each bundle's Build Manifest lists the extensions it actually linked.
 
@@ -53,26 +54,36 @@ same on 3.3 and 4.0. From the bundles after `20261217.1`:
 
 ## The size limits
 
-IC canister accempt wasm module with code section **12 MiB** or less. Further partitioning by the Builder
-provisions an additional 9MiB for Shipped libraries.
+An IC canister accepts a Wasm module whose code section is **12 MiB** or less.
+The Builder also gives the Shipped library 9 MiB of its own.
 
-Latest measurements: ruby_wasm_builder **0.17.0** (Ruby 3.3.3, OpenSSL 3.2.0):
+The 0.18.0 bundles, measured by ruby_wasm_builder in its Base Modules (OpenSSL
+3.5.10, trimmed on `full`):
 
-| | `minimal` | `full` |
-| --- | --- | --- |
-| Code section, of 12 MiB | 6,566,322 bytes, 52.2% | 11,802,408 bytes, **93.8%: 780,504 left** |
-| Shipped library, of 9 MiB | 8,589,874 bytes | 8,899,019 bytes, **538,165 left** |
-| C extensions linked | none | 26 |
-| Boot (`ruby_init`), instructions | about 5.24 B | about 5.73 B |
+| | 3.3 `minimal` | 3.3 `full` | 4.0 `minimal` | 4.0 `full` |
+| --- | --- | --- | --- | --- |
+| Ruby | 3.3.14 | 3.3.14 | 4.0.10 | 4.0.10 |
+| Code section, of 12 MiB | 6,566,322 bytes, 52.2%¹ | 11,418,765 bytes, **1,164,147 left** | 7,431,209 bytes, 5,151,703 left | 11,950,325 bytes, **632,587 left** |
+| Shipped library, of 9 MiB | 8,589,874 bytes¹ | 8,968,483 bytes | 6,259,141 bytes | 6,603,892 bytes |
+| C extensions linked | none | 26 | none | 23 |
+| Boot of a small app, instructions | not measured | 6.73 B | 4.91 B | 6.02 B |
+
+¹ Measured on ruby_wasm_builder 0.17.0 (Ruby 3.3.3). 3.3 `minimal` was rebuilt
+for 3.3.14 but not measured again.
+
+Ruby 4.0 spends about 0.9 B more instructions than 3.3 starting Ruby itself, and
+less unpacking its smaller library, so a Rails app's upgrade boots in about the
+same: 28.07 B on 4.0 `full` against 28.51 B on 3.3 `full`, in the Rails
+quickstart.
 
 ## Branches
 
 - **`main`** is exactly what is under review upstream as
   [ruby/ruby.wasm#653](https://github.com/ruby/ruby.wasm/pull/653): the
   `wasm32-unknown-icp` target.
-- **`cut`** is temporary. Rehearsals are cut from it to prove that `full` fits
-  the limits above with the latest security patches of Ruby and OpenSSL 3.5.
-  Once proved, it is merged into `release` and kept as an example for upstream.
+- **`cut`** was where the 0.18.0 Builds were proved to fit the limits above with
+  the latest security patches of Ruby and OpenSSL 3.5. It was merged into
+  `release` on 18 December 2026, and is frozen there as an example for upstream.
 - **`release`** (the default branch) is what bundles are published from. It also
   holds the tooling that builds, captures, checks and publishes them, what each
   Build is given (`config/build-inputs.yml`), and this page. A bundle's
