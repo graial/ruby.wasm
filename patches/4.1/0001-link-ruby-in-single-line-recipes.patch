@@ -1,0 +1,24 @@
+Print the link of ruby and its post-link step as one line each.
+
+Ruby 4.1 wraps them in one shell `if` over several lines, so `make -n` no longer
+prints either as a whole command line. The condition moves to make's $(if), and the
+commands run are the same.
+
+--- a/template/Makefile.in
++++ b/template/Makefile.in
+@@ -327,11 +327,10 @@
+ # PROGRAM_EXTS, can link $(PROGRAM); the top-level $(PROGRAM) just
+ # depends on `exts` (see common.mk).
+ $(PROGRAM):
+-		$(Q) if test -z "$(PROGRAM_EXTS)"; then \
+-		  $(RM) $@ && $(ECHO0) linking $@ && \
+-		  $(PURIFY) $(CC) $(EXE_LDFLAGS) $(XLDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG) $(PROGRAM_LIBS) $(EXTLIBS) $(OUTFLAG)$@ && \
+-		  { $(POSTLINK); }; \
+-		fi
++		$(if $(PROGRAM_EXTS),,$(Q) $(RM) $@)
++		$(if $(PROGRAM_EXTS),,$(ECHO) linking $@)
++		$(if $(PROGRAM_EXTS),,$(Q) $(PURIFY) $(CC) $(EXE_LDFLAGS) $(XLDFLAGS) $(MAINOBJ) $(EXTOBJS) $(LIBRUBYARG) $(PROGRAM_LIBS) $(EXTLIBS) $(OUTFLAG)$@)
++		$(if $(PROGRAM_EXTS),,$(Q) $(POSTLINK))
+ 
+ $(PROGRAM): @XRUBY_LIBPATHENV_WRAPPER@
+ 
