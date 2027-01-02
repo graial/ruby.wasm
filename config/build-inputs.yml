@@ -80,3 +80,10 @@ builds:
     ext_gems: [openssl, bigdecimal]
     additional_exts: [bigdecimal]
     excluded_exts: [ripper]
+  # The same as 4.0's, so that the two can be compared. Ruby 4.1.0's own openssl
+  # gem is this release too, and the pin moves with the others'.
+  "4.1-full":
+    openssl_trim: true
+    ext_gems: [openssl, bigdecimal]
+    additional_exts: [bigdecimal]
+    excluded_exts: [ripper]

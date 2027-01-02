@@ -28,8 +28,12 @@ RSpec.describe RubyWasm::ReleaseBundle::BuildInputs do
       expect(vars("3.3-a-full")).to include("RUBY_WASM_EXCLUDED_EXTS" => "", "RUBY_WASM_ADDITIONAL_EXTS" => "")
     end
 
+    it "gives 4.1's full what it gives 4.0's" do
+      expect(vars("4.1-a-full")).to eq(vars("4.0-a-full"))
+    end
+
     it "gives minimal, and a Build it doesn't list, the OpenSSL version alone" do
-      %w[4.0-a-minimal head-a-full].each do |name|
+      %w[4.0-a-minimal 4.1-a-minimal head-a-full].each do |name|
         set = vars(name).reject { |_, v| v.empty? }.keys
         expect(set).to eq(%w[RUBY_WASM_OPENSSL_VERSION RUBY_WASM_OPENSSL_SHA256])
       end

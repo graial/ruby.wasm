@@ -28,7 +28,7 @@ jobs:
       # The gems pinned in config/build-inputs.yml.
       GEMS: "openssl"
       # The Builds that take these pins, as <Ruby minor release>-<Profile>.
-      REHEARSED: "3.3-full 4.0-full"
+      REHEARSED: "3.3-full 4.0-full 4.1-full"
       # The branch Builds come from: cut while a batch is being proved on it, and
       # release once cut is merged and frozen.
       SOURCE_BRANCH: release

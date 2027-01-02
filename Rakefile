@@ -9,7 +9,7 @@ require "ruby_wasm/rake_task"
 require "ruby_wasm/packager"
 require "ruby_wasm/cli"
 
-BUILD_SOURCES = %w[4.0 3.4 3.3 3.2 head]
+BUILD_SOURCES = %w[4.1 4.0 3.4 3.3 3.2 head]
 BUILD_PROFILES = %w[full minimal]
 
 BUILDS =
